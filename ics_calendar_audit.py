@@ -1,0 +1,109 @@
+"""Read-only structural checks for local iCalendar files."""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+
+
+@dataclass
+class Event:
+    start_line: int
+    props: dict[str, list[tuple[str, int, str]]]
+
+
+def unfold(text: str) -> list[tuple[str, int]]:
+    result: list[tuple[str, int]] = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        if raw.startswith((" ", "\t")) and result:
+            previous, origin = result[-1]
+            result[-1] = (previous + raw[1:], origin)
+        else:
+            result.append((raw, number))
+    return result
+
+
+def parse_datetime(value: str, params: str):
+    if "VALUE=DATE" in params.upper() or re.fullmatch(r"\d{8}", value):
+        return datetime.strptime(value, "%Y%m%d").date()
+    clean = value.rstrip("Z")
+    fmt = "%Y%m%dT%H%M%S" if len(clean) == 15 else "%Y%m%dT%H%M"
+    return datetime.strptime(clean, fmt)
+
+
+def audit(text: str) -> list[str]:
+    issues: list[str] = []
+    stack: list[str] = []
+    events: list[Event] = []
+    current: Event | None = None
+    for line, number in unfold(text):
+        if not line or ":" not in line:
+            issues.append(f"line {number}: malformed content line")
+            continue
+        left, value = line.split(":", 1)
+        key, *params = left.split(";")
+        key = key.upper()
+        if key == "BEGIN":
+            component = value.upper()
+            stack.append(component)
+            if component == "VEVENT":
+                if current is not None:
+                    issues.append(f"line {number}: nested VEVENT")
+                current = Event(number, {})
+            continue
+        if key == "END":
+            component = value.upper()
+            if not stack or stack[-1] != component:
+                issues.append(f"line {number}: unmatched END:{component}")
+            else:
+                stack.pop()
+            if component == "VEVENT" and current is not None:
+                events.append(current)
+                current = None
+            continue
+        if current is not None:
+            current.props.setdefault(key, []).append((value, number, ";".join(params)))
+    if stack:
+        issues.append("file: unclosed component(s): " + ", ".join(stack))
+    if current is not None:
+        issues.append(f"line {current.start_line}: VEVENT is not closed")
+    if not events:
+        issues.append("file: no complete VEVENT found")
+    for index, event in enumerate(events, 1):
+        for required in ("DTSTART", "DTEND", "SUMMARY"):
+            if not event.props.get(required):
+                issues.append(f"VEVENT {index} (line {event.start_line}): missing {required}")
+        starts, ends = event.props.get("DTSTART", []), event.props.get("DTEND", [])
+        if starts and ends:
+            try:
+                start = parse_datetime(starts[0][0], starts[0][2])
+                end = parse_datetime(ends[0][0], ends[0][2])
+                if end < start:
+                    issues.append(f"VEVENT {index} (line {ends[0][1]}): DTEND precedes DTSTART")
+            except ValueError:
+                issues.append(f"VEVENT {index}: unrecognized DTSTART/DTEND value")
+    return issues
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Audit VEVENT structure in a local .ics file")
+    parser.add_argument("file", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        text = args.file.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    issues = audit(text)
+    if issues:
+        print("\n".join(issues))
+        return 1
+    print("ICS audit passed: complete VEVENTs have required properties and valid time order.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
