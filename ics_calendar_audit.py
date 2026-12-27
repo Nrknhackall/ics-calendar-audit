@@ -32,11 +32,25 @@ def unfold(text: str) -> list[tuple[str, int]]:
 
 
 def parse_datetime(value: str, params: str):
-    if "VALUE=DATE" in params.upper() or re.fullmatch(r"\d{8}", value):
+    value_type = None
+    for parameter in params.split(";"):
+        name, separator, parameter_value = parameter.partition("=")
+        if separator and name.strip().upper() == "VALUE":
+            if value_type is not None:
+                raise ValueError("duplicate VALUE parameter")
+            value_type = parameter_value.strip().strip('"').upper()
+    if value_type not in (None, "DATE", "DATE-TIME"):
+        raise ValueError("unsupported DTSTART/DTEND value type")
+
+    date_only = re.fullmatch(r"\d{8}", value) is not None
+    if value_type == "DATE" or value_type is None and date_only:
+        if not date_only:
+            raise ValueError("DATE value must use YYYYMMDD")
         return datetime.strptime(value, "%Y%m%d").date()
-    clean = value.rstrip("Z")
-    fmt = "%Y%m%dT%H%M%S" if len(clean) == 15 else "%Y%m%dT%H%M"
-    return datetime.strptime(clean, fmt)
+    if not re.fullmatch(r"\d{8}T\d{6}Z?", value, re.IGNORECASE):
+        raise ValueError("DATE-TIME value must use YYYYMMDDTHHMMSS with optional Z")
+    clean = value[:-1] if value[-1:].upper() == "Z" else value
+    return datetime.strptime(clean.upper(), "%Y%m%dT%H%M%S")
 
 
 def audit(text: str) -> list[str]:
@@ -86,7 +100,9 @@ def audit(text: str) -> list[str]:
             try:
                 start = parse_datetime(starts[0][0], starts[0][2])
                 end = parse_datetime(ends[0][0], ends[0][2])
-                if end < start:
+                if type(start) is not type(end):
+                    issues.append(f"VEVENT {index}: DTSTART/DTEND value types differ")
+                elif end < start:
                     issues.append(f"VEVENT {index} (line {ends[0][1]}): DTEND precedes DTSTART")
             except ValueError:
                 issues.append(f"VEVENT {index}: unrecognized DTSTART/DTEND value")
