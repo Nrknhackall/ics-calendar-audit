@@ -1,6 +1,6 @@
 # ICS Calendar Audit
 
-Check a local iCalendar `.ics` file for VEVENT boundaries, required `DTSTART`, `DTEND`, and `SUMMARY` properties, and end times that precede start times. Folded content lines are unfolded before checking. The tool reads the file and reports findings without modifying it.
+Check a local iCalendar `.ics` file for VEVENT boundaries, required `DTSTART`, `DTEND`, and `SUMMARY` properties, and end times that precede start times. Folded content lines are unfolded before checking. CRLF is the standard line ending; LF and CR are also accepted. Other Unicode separators remain part of property values. The tool reads the file and reports findings without modifying it.
 
 ```powershell
 python ics_calendar_audit.py schedule.ics
