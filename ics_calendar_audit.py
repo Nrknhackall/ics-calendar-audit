@@ -33,9 +33,13 @@ def unfold(text: str) -> list[tuple[str, int]]:
 
 def parse_datetime(value: str, params: str):
     value_type = None
+    has_tzid = False
     for parameter in params.split(";"):
         name, separator, parameter_value = parameter.partition("=")
-        if separator and name.strip().upper() == "VALUE":
+        normalized_name = name.strip().upper()
+        if normalized_name == "TZID":
+            has_tzid = True
+        if separator and normalized_name == "VALUE":
             if value_type is not None:
                 raise ValueError("duplicate VALUE parameter")
             value_type = parameter_value.strip().strip('"').upper()
@@ -44,11 +48,15 @@ def parse_datetime(value: str, params: str):
 
     date_only = re.fullmatch(r"\d{8}", value) is not None
     if value_type == "DATE" or value_type is None and date_only:
+        if has_tzid:
+            raise ValueError("TZID cannot be used with DATE values")
         if not date_only:
             raise ValueError("DATE value must use YYYYMMDD")
         return datetime.strptime(value, "%Y%m%d").date()
     if not re.fullmatch(r"\d{8}T\d{6}Z?", value, re.IGNORECASE):
         raise ValueError("DATE-TIME value must use YYYYMMDDTHHMMSS with optional Z")
+    if has_tzid and value[-1:].upper() == "Z":
+        raise ValueError("TZID cannot be used with UTC DATE-TIME values")
     clean = value[:-1] if value[-1:].upper() == "Z" else value
     return datetime.strptime(clean.upper(), "%Y%m%dT%H%M%S")
 

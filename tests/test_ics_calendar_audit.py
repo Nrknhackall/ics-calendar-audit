@@ -35,6 +35,13 @@ class AuditTests(unittest.TestCase):
             "DTEND:20260101T110000Z", "DTEND;VALUE=DATE-TIME:20260101T110000Z")
         self.assertEqual(audit(text), [])
 
+    def test_tzid_is_not_allowed_on_date_or_utc_datetime(self):
+        date_with_tzid = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;TZID=America/Los_Angeles;VALUE=DATE:20260101")
+        utc_with_tzid = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;TZID=America/Los_Angeles:20260101T100000Z")
+        for text in (date_with_tzid, utc_with_tzid):
+            with self.subTest(text=text):
+                self.assertTrue(any("unrecognized DTSTART/DTEND value" in issue for issue in audit(text)))
+
     def test_mismatched_start_and_end_value_types_are_reported(self):
         text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;VALUE=DATE:20260101")
         result = audit(text)
