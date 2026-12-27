@@ -30,6 +30,10 @@ class AuditTests(unittest.TestCase):
         text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;VALUE=DATE:20260101").replace("DTEND:20260101T110000Z", "DTEND;VALUE=DATE:20260102").replace("SUMMARY:Planning", "SUMMARY:Plan\n ning")
         self.assertEqual(audit(text), [])
 
+    def test_unicode_line_separator_is_part_of_summary(self):
+        text = GOOD.replace("SUMMARY:Planning", "SUMMARY:Plan\u2028ning")
+        self.assertEqual(audit(text), [])
+
     def test_unclosed_event(self):
         result = audit(GOOD.replace("END:VEVENT\n", ""))
         self.assertTrue(any("not closed" in item for item in result))

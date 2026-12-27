@@ -17,7 +17,12 @@ class Event:
 
 def unfold(text: str) -> list[tuple[str, int]]:
     result: list[tuple[str, int]] = []
-    for number, raw in enumerate(text.splitlines(), 1):
+    # iCalendar content lines use CRLF. Accept common LF/CR files too, while
+    # keeping Unicode separators such as U+2028 inside property values.
+    raw_lines = re.split(r"\r\n|\n|\r", text) if text else []
+    if text.endswith(("\r", "\n")):
+        raw_lines.pop()
+    for number, raw in enumerate(raw_lines, 1):
         if raw.startswith((" ", "\t")) and result:
             previous, origin = result[-1]
             result[-1] = (previous + raw[1:], origin)
