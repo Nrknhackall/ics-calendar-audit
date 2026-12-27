@@ -30,6 +30,16 @@ class AuditTests(unittest.TestCase):
         text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;VALUE=DATE:20260101").replace("DTEND:20260101T110000Z", "DTEND;VALUE=DATE:20260102").replace("SUMMARY:Planning", "SUMMARY:Plan\n ning")
         self.assertEqual(audit(text), [])
 
+    def test_explicit_date_time_value_type(self):
+        text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;VALUE=DATE-TIME:20260101T100000Z").replace(
+            "DTEND:20260101T110000Z", "DTEND;VALUE=DATE-TIME:20260101T110000Z")
+        self.assertEqual(audit(text), [])
+
+    def test_mismatched_start_and_end_value_types_are_reported(self):
+        text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;VALUE=DATE:20260101")
+        result = audit(text)
+        self.assertTrue(any("DTSTART/DTEND value types differ" in item for item in result))
+
     def test_unicode_line_separator_is_part_of_summary(self):
         text = GOOD.replace("SUMMARY:Planning", "SUMMARY:Plan\u2028ning")
         self.assertEqual(audit(text), [])
