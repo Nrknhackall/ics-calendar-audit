@@ -103,6 +103,11 @@ def audit(text: str) -> list[str]:
         for required in ("DTSTART", "DTEND", "SUMMARY"):
             if not event.props.get(required):
                 issues.append(f"VEVENT {index} (line {event.start_line}): missing {required}")
+        for single in ("DTSTART", "DTEND"):
+            occurrences = event.props.get(single, [])
+            if len(occurrences) > 1:
+                lines = ", ".join(str(item[1]) for item in occurrences)
+                issues.append(f"VEVENT {index}: duplicate {single} properties on lines {lines}")
         starts, ends = event.props.get("DTSTART", []), event.props.get("DTEND", [])
         if starts and ends:
             try:
