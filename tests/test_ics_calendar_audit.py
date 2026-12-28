@@ -26,6 +26,57 @@ class AuditTests(unittest.TestCase):
         result = audit(GOOD.replace("T110000Z", "T090000Z"))
         self.assertTrue(any("DTEND precedes DTSTART" in item for item in result))
 
+    def test_timezone_local_values_are_not_compared_as_wall_clock_times(self):
+        zones = """BEGIN:VTIMEZONE
+TZID:Asia/Tokyo
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:+0900
+TZOFFSETTO:+0900
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VTIMEZONE
+TZID:America/Los_Angeles
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:-0800
+TZOFFSETTO:-0800
+END:STANDARD
+END:VTIMEZONE
+"""
+        text = GOOD.replace("BEGIN:VEVENT", zones + "BEGIN:VEVENT").replace(
+            "DTSTART:20260101T100000Z", "DTSTART;TZID=Asia/Tokyo:20260102T200000").replace(
+            "DTEND:20260101T110000Z", "DTEND;TZID=America/Los_Angeles:20260102T033000")
+        self.assertEqual(audit(text), [])
+
+    def test_timezone_local_values_are_not_compared_across_daylight_saving_transition(self):
+        zone = """BEGIN:VTIMEZONE
+TZID:America/New_York
+BEGIN:STANDARD
+DTSTART:19701101T020000
+TZOFFSETFROM:-0400
+TZOFFSETTO:-0500
+RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:19700308T020000
+TZOFFSETFROM:-0500
+TZOFFSETTO:-0400
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU
+END:DAYLIGHT
+END:VTIMEZONE
+"""
+        text = GOOD.replace("BEGIN:VEVENT", zone + "BEGIN:VEVENT").replace(
+            "DTSTART:20260101T100000Z", "DTSTART;TZID=America/New_York:20261101T013000").replace(
+            "DTEND:20260101T110000Z", "DTEND;TZID=America/New_York:20261101T011500")
+        self.assertEqual(audit(text), [])
+
+    def test_utc_end_before_start_is_still_reported(self):
+        text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART:20260101T110000Z").replace(
+            "DTEND:20260101T110000Z", "DTEND:20260101T100000Z")
+        result = audit(text)
+        self.assertTrue(any("DTEND precedes DTSTART" in item for item in result))
+
     def test_duplicate_start_is_reported(self):
         text = GOOD.replace("DTEND:20260101T110000Z", "DTSTART:20260101T100000Z\nDTEND:20260101T110000Z")
         self.assertTrue(any("duplicate DTSTART" in item for item in audit(text)))
