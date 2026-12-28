@@ -91,7 +91,7 @@ def audit(text: str) -> list[str]:
                 events.append(current)
                 current = None
             continue
-        if current is not None:
+        if current is not None and stack and stack[-1] == "VEVENT":
             current.props.setdefault(key, []).append((value, number, ";".join(params)))
     if stack:
         issues.append("file: unclosed component(s): " + ", ".join(stack))

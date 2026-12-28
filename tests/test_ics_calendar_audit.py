@@ -22,6 +22,15 @@ class AuditTests(unittest.TestCase):
         result = audit(GOOD.replace("SUMMARY:Planning\n", ""))
         self.assertTrue(any("missing SUMMARY" in item for item in result))
 
+    def test_nested_alarm_summary_does_not_satisfy_event_summary(self):
+        text = GOOD.replace("SUMMARY:Planning\n", "").replace(
+            "END:VEVENT",
+            "BEGIN:VALARM\nACTION:DISPLAY\nTRIGGER:-PT5M\n"
+            "SUMMARY:Reminder text\nDESCRIPTION:Reminder\nEND:VALARM\nEND:VEVENT",
+        )
+        result = audit(text)
+        self.assertTrue(any("missing SUMMARY" in item for item in result))
+
     def test_end_before_start(self):
         result = audit(GOOD.replace("T110000Z", "T090000Z"))
         self.assertTrue(any("DTEND precedes DTSTART" in item for item in result))
