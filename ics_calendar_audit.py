@@ -115,8 +115,19 @@ def audit(text: str) -> list[str]:
                 end = parse_datetime(ends[0][0], ends[0][2])
                 if type(start) is not type(end):
                     issues.append(f"VEVENT {index}: DTSTART/DTEND value types differ")
-                elif end < start:
-                    issues.append(f"VEVENT {index} (line {ends[0][1]}): DTEND precedes DTSTART")
+                elif type(start) is date:
+                    if end < start:
+                        issues.append(f"VEVENT {index} (line {ends[0][1]}): DTEND precedes DTSTART")
+                else:
+                    start_utc = starts[0][0].upper().endswith("Z")
+                    end_utc = ends[0][0].upper().endswith("Z")
+                    start_tzid = any(item.partition("=")[0].strip().upper() == "TZID" for item in starts[0][2].split(";"))
+                    end_tzid = any(item.partition("=")[0].strip().upper() == "TZID" for item in ends[0][2].split(";"))
+                    # Local times tied to a TZID need the VTIMEZONE rules to
+                    # compare their actual instants, including DST changes.
+                    comparable = (start_utc and end_utc) or (not start_utc and not end_utc and not start_tzid and not end_tzid)
+                    if comparable and end < start:
+                        issues.append(f"VEVENT {index} (line {ends[0][1]}): DTEND precedes DTSTART")
             except ValueError:
                 issues.append(f"VEVENT {index}: unrecognized DTSTART/DTEND value")
     return issues
