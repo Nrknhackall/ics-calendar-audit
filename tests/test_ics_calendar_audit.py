@@ -26,6 +26,14 @@ class AuditTests(unittest.TestCase):
         result = audit(GOOD.replace("T110000Z", "T090000Z"))
         self.assertTrue(any("DTEND precedes DTSTART" in item for item in result))
 
+    def test_duplicate_start_is_reported(self):
+        text = GOOD.replace("DTEND:20260101T110000Z", "DTSTART:20260101T100000Z\nDTEND:20260101T110000Z")
+        self.assertTrue(any("duplicate DTSTART" in item for item in audit(text)))
+
+    def test_duplicate_end_is_reported(self):
+        text = GOOD.replace("DTEND:20260101T110000Z", "DTEND:20260101T110000Z\nDTEND:20260101T120000Z")
+        self.assertTrue(any("duplicate DTEND" in item for item in audit(text)))
+
     def test_folded_summary_and_date_only(self):
         text = GOOD.replace("DTSTART:20260101T100000Z", "DTSTART;VALUE=DATE:20260101").replace("DTEND:20260101T110000Z", "DTEND;VALUE=DATE:20260102").replace("SUMMARY:Planning", "SUMMARY:Plan\n ning")
         self.assertEqual(audit(text), [])
